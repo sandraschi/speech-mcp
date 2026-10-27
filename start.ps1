@@ -42,12 +42,68 @@ $cfg = . $configPath
 $repoRoot = Split-Path -Parent $PSScriptRoot
 if (Test-Path (Join-Path $PSScriptRoot 'pyproject.toml')) { $repoRoot = $PSScriptRoot }
 
+# NAKED_PC_INSTALL_STANDARD sec. 1: prereq guard via winget.
+# uv covers Python implicitly (auto-fetched); Node.js ships npm.
+# The rig only guarantees git + just - everything else MUST come from here,
+# or a naked box fails with "'npm'/'uv' is not recognized".
+function Require-Command {
+    param([string]$Cmd, [string]$WingetId, [string]$Label)
+    if (Get-Command $Cmd -ErrorAction SilentlyContinue) { return }
+    Write-Host "  $Label not found - installing via winget ..." -ForegroundColor Yellow
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Host "ERROR: winget unavailable. Install $Label manually ($WingetId)." -ForegroundColor Red
+        exit 1
+    }
+    winget install --id $WingetId --source winget --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: winget install $WingetId failed with exit code $LASTEXITCODE." -ForegroundColor Red
+        exit 1
+    }
+    # Re-read registry PATH, then append well-known shim dirs that land
+    # after this session began (WinGet Links for uv, nodejs, npm roaming).
+    $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $env:Path = "$machine;$user"
+    foreach ($ep in @((Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'), (Join-Path $env:APPDATA 'npm'), 'C:\Program Files\nodejs')) {
+        if ((Test-Path -LiteralPath $ep) -and ($env:Path -notlike "*$ep*")) { $env:Path = "$ep;$($env:Path)" }
+    }
+    if (-not (Get-Command $Cmd -ErrorAction SilentlyContinue)) {
+        Write-Host "Installed $Label but '$Cmd' still not in PATH. Reopen PowerShell and retry." -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  $Label ready." -ForegroundColor Green
+}
+
 $backendPort = if ($cfg.BackendPort) { [int]$cfg.BackendPort } else { 10720 }
 $frontendPort = if ($cfg.FrontendPort) { [int]$cfg.FrontendPort } else { 10721 }
 
 $webRel = if ($cfg.WebRoot) { $cfg.WebRoot } else { 'webapp\frontend' }
 $webRoot = if ([System.IO.Path]::IsPathRooted($webRel)) { $webRel } else { Join-Path $repoRoot $webRel }
 if (-not (Test-Path -LiteralPath $webRoot)) { $webRoot = $PSScriptRoot }
+
+# Prereqs: uv for the backend (uvicorn via uv run), node+npm for the frontend.
+Require-Command "uv" "astral-sh.uv" "uv (Python package manager)"
+Require-Command "node" "OpenJS.NodeJS.LTS" "Node.js LTS (includes npm)"
+
+# Frontend deps (naked clones have no node_modules; the lockfile pins versions).
+# Runs before the servers start so a cold box heals itself on first boot.
+if (-not $BackendOnly -and $frontendPort -gt 0 -and (Test-Path -LiteralPath (Join-Path $webRoot 'package.json'))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $webRoot 'node_modules'))) {
+        Push-Location $webRoot
+        try {
+            if (Test-Path -LiteralPath (Join-Path $webRoot 'package-lock.json')) {
+                Write-Host "Installing frontend dependencies (npm ci)..." -ForegroundColor Cyan
+                npm ci
+            } else {
+                Write-Host "WARNING: no package-lock.json in $webRoot - running npm install instead." -ForegroundColor Yellow
+                npm install
+            }
+            if ($LASTEXITCODE -ne 0) { throw "frontend npm install failed with exit code $LASTEXITCODE" }
+        } finally {
+            Pop-Location
+        }
+    }
+}
 
 # 1. Start Backend
 if (-not $FrontendOnly -and $backendPort -gt 0 -and $cfg.Backend.Kind -ne 'none') {
