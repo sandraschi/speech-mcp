@@ -105,9 +105,16 @@ if (-not $BackendOnly -and $frontendPort -gt 0 -and (Test-Path -LiteralPath (Joi
     }
 }
 
+# Child-process logs (repo-local, gitignored). Windows stay open for live
+# view; these files persist the output for forensics - the naked-test
+# harness exfiltrates $repoRoot\logs\* to the host job dir (see
+# virtualization-mcp docs/NAKED_TEST_RECIPE.md "Child process logs").
+$logsDir = Join-Path $repoRoot 'logs'
+New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
+
 # 1. Start Backend
 if (-not $FrontendOnly -and $backendPort -gt 0 -and $cfg.Backend.Kind -ne 'none') {
-    Write-Host "Starting backend on :$backendPort ..." -ForegroundColor Cyan
+    Write-Host "Starting backend on :$backendPort ... (log: logs\backend.log)" -ForegroundColor Cyan
     $bWorkDir = if ($cfg.Backend.WorkDir) {
         if ([System.IO.Path]::IsPathRooted($cfg.Backend.WorkDir)) { $cfg.Backend.WorkDir } else { Join-Path $repoRoot $cfg.Backend.WorkDir }
     } else { $repoRoot }
@@ -132,20 +139,23 @@ if (-not $FrontendOnly -and $backendPort -gt 0 -and $cfg.Backend.Kind -ne 'none'
     }
 
     $bCmd = "`$env:PYTHONPATH = '$pyPath'; `$env:WEB_PORT = '$backendPort'; Set-Location '$bWorkDir'; uv run --project '$repoRoot' $backendExec"
-    Start-Process powershell.exe -ArgumentList @('-NoProfile', '-NoExit', '-Command', $bCmd) -WorkingDirectory $bWorkDir
+    Start-Process powershell.exe -ArgumentList @('-NoProfile', '-NoExit', '-Command', $bCmd) -WorkingDirectory $bWorkDir `
+        -RedirectStandardOutput (Join-Path $logsDir 'backend.log') -RedirectStandardError (Join-Path $logsDir 'backend.err.log')
 }
 
 # 2. Start Frontend
 if (-not $BackendOnly -and $frontendPort -gt 0 -and (Test-Path -LiteralPath $webRoot)) {
-    Write-Host "Starting frontend on :$frontendPort ..." -ForegroundColor Cyan
+    Write-Host "Starting frontend on :$frontendPort ... (log: logs\frontend.log)" -ForegroundColor Cyan
     if ($cfg.Frontend.PortEnvVar) { Set-Item -Path "Env:$($cfg.Frontend.PortEnvVar)" -Value "$frontendPort" }
     if ($cfg.Frontend.ApiTargetEnv) { Set-Item -Path "Env:$($cfg.Frontend.ApiTargetEnv)" -Value "http://127.0.0.1:$backendPort" }
 
     $cmdFlag = if ($Headless) { '/c' } else { '/k' }
     if ($cfg.Frontend.Kind -eq 'next') {
-        Start-Process cmd.exe -ArgumentList @($cmdFlag, "npm run dev -- -p $frontendPort -H 127.0.0.1") -WorkingDirectory $webRoot
+        Start-Process cmd.exe -ArgumentList @($cmdFlag, "npm run dev -- -p $frontendPort -H 127.0.0.1") -WorkingDirectory $webRoot `
+            -RedirectStandardOutput (Join-Path $logsDir 'frontend.log') -RedirectStandardError (Join-Path $logsDir 'frontend.err.log')
     } else {
-        Start-Process cmd.exe -ArgumentList @($cmdFlag, "npm run dev -- --port $frontendPort --host 127.0.0.1") -WorkingDirectory $webRoot
+        Start-Process cmd.exe -ArgumentList @($cmdFlag, "npm run dev -- --port $frontendPort --host 127.0.0.1") -WorkingDirectory $webRoot `
+            -RedirectStandardOutput (Join-Path $logsDir 'frontend.log') -RedirectStandardError (Join-Path $logsDir 'frontend.err.log')
     }
 }
 
