@@ -3,7 +3,7 @@
 ; (canonical: mcp-central-docs/scripts/nsis/mcp-clients.nsh, vendored by native/build.ps1).
 !define MCP_REG_NAME "speech-mcp"
 !define MCP_REG_EXE "speech-mcp-backend.exe"
-!include "mcp-clients.nsh"
+!include "${__FILEDIR__}\mcp-clients.nsh"
 !macro KillFleetSidecars
   DetailPrint "Stopping fleet processes..."
   ExecWait 'taskkill /F /IM speech-mcp-backend.exe /T' $0
