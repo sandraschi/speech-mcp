@@ -85,6 +85,17 @@ async def handle_websocket_stream(
             model = websocket.query_params.get("model") or os.getenv("SPEECH_MCP_GEMINI_LIVE_MODEL", "gemini-4-live")
             thinking = websocket.query_params.get("thinking")
             await _handle_gemini_live(websocket, api_key, voice_id, system, model, thinking)
+        elif provider == "gemini_translate":
+            api_key = os.getenv("GOOGLE_API_KEY")
+            if not api_key:
+                await websocket.close(code=1008, reason="GOOGLE key not configured")
+                return
+            target = websocket.query_params.get("target") or "en"
+            echo = (websocket.query_params.get("echo") or "false").lower() in ("1", "true", "yes")
+            model = websocket.query_params.get("model") or os.getenv(
+                "SPEECH_MCP_GEMINI_TRANSLATE_MODEL", "gemini-4-live-translate"
+            )
+            await _handle_gemini_translate(websocket, api_key, target, echo, model)
         elif provider == "stt":
             api_key = os.getenv("GOOGLE_API_KEY")
             if not api_key:
@@ -430,7 +441,8 @@ async def _handle_gemini_live(
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=api_key)
+    # Live API is served on v1beta; google-genai >= 3 defaults to v1 (HTTP 404 on connect).
+    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
 
     # gemini-4-live runs fast (MINIMAL) by default; deeper reasoning is opt-in on the
     # same endpoint via thinking_level. gemini-3.8-live rejects thinking_config, so only
@@ -568,6 +580,113 @@ async def _handle_gemini_live(
             await websocket.send_text(json.dumps({"type": "error", "message": str(e)}))
         except Exception:
             logger.debug("Gemini Live error reply failed (socket already closed)")
+
+
+async def _handle_gemini_translate(
+    websocket: WebSocket,
+    api_key: str,
+    target_language: str = "en",
+    echo_target_language: bool = False,
+    model: str = "gemini-4-live-translate",
+):
+    """
+    Live speech-to-speech translation proxy (Gemini Live Translate, 70+ languages).
+
+    The model is a translation pipeline, not an agent: audio in only, no tools, no
+    system prompt, no text injection. The source language is detected automatically.
+    With echo_target_language=False the model stays silent on speech that is already
+    in the target language; with True it repeats it.
+
+    Browser sends:
+      - binary frames: raw 16-bit PCM at 16kHz mono (about 100 ms per chunk)
+      - JSON text frame: { type: "end_turn" }  (audio_stream_end, flushes the tail)
+
+    Browser receives:
+      - JSON { type: "session_ready", model, target, echo }
+      - binary frames: WAV-wrapped 24kHz PCM (translated speech)
+      - JSON { type: "transcript", role: "source" | "translation", text }
+      - JSON { type: "turn_complete" }
+      - JSON { type: "error", message }
+    """
+    from google import genai
+    from google.genai import types
+
+    # Live API is served on v1beta; google-genai >= 3 defaults to v1 (HTTP 404 on connect).
+    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+    config = types.LiveConnectConfig(
+        response_modalities=[types.Modality.AUDIO],
+        input_audio_transcription=types.AudioTranscriptionConfig(),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        translation_config=types.TranslationConfig(
+            target_language_code=target_language,
+            echo_target_language=echo_target_language,
+        ),
+    )
+
+    try:
+        async with client.aio.live.connect(model=model, config=config) as session:
+            logger.info("Gemini Live Translate session opened (model=%s, target=%s)", model, target_language)
+            await websocket.send_text(
+                json.dumps(
+                    {
+                        "type": "session_ready",
+                        "model": model,
+                        "target": target_language,
+                        "echo": echo_target_language,
+                    }
+                )
+            )
+
+            async def browser_to_gemini(scope: anyio.CancelScope):
+                try:
+                    while True:
+                        try:
+                            msg = await websocket.receive()
+                        except WebSocketDisconnect:
+                            break
+                        if msg["type"] == "websocket.disconnect":
+                            break
+                        if msg.get("bytes") is not None:
+                            await session.send_realtime_input(
+                                audio=types.Blob(data=msg["bytes"], mime_type="audio/pcm;rate=16000")
+                            )
+                        elif msg.get("text") is not None:
+                            try:
+                                ctrl = json.loads(msg["text"])
+                            except json.JSONDecodeError:
+                                continue
+                            if ctrl.get("type") == "end_turn":
+                                await session.send_realtime_input(audio_stream_end=True)
+                finally:
+                    # Browser gone: stop waiting on the Gemini stream too.
+                    scope.cancel()
+
+            async def gemini_to_browser():
+                async for response in session.receive():
+                    sc = response.server_content
+                    if sc is None:
+                        continue
+                    if sc.model_turn and sc.model_turn.parts:
+                        for part in sc.model_turn.parts:
+                            if part.inline_data and part.inline_data.data:
+                                await websocket.send_bytes(_pcm_to_wav_bytes(part.inline_data.data))
+                    for attr, role in (("input_transcription", "source"), ("output_transcription", "translation")):
+                        t = getattr(sc, attr, None)
+                        if t is not None and getattr(t, "text", None):
+                            await websocket.send_text(json.dumps({"type": "transcript", "role": role, "text": t.text}))
+                    if sc.turn_complete:
+                        await websocket.send_text(json.dumps({"type": "turn_complete"}))
+
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(browser_to_gemini, tg.cancel_scope)
+                tg.start_soon(gemini_to_browser)
+
+    except Exception as e:
+        logger.exception("Gemini Live Translate session error: %s", e)
+        try:
+            await websocket.send_text(json.dumps({"type": "error", "message": str(e)}))
+        except Exception:
+            logger.debug("Gemini Live Translate error reply failed (socket already closed)")
 
 
 async def _handle_muse_stream(websocket: WebSocket, muse_provider: Any):

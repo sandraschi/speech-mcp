@@ -131,7 +131,7 @@ class GeminiProvider:
         "gemini-3.8-flash-lite-tts": "Flash-Lite TTS - high-volume, cost-efficient scale",
         "gemini-3.1-flash-tts-preview": "Legacy 3.1 Flash TTS (backwards compat)",
     }
-    STT_MODEL_ID = "gemini-2.0-flash"  # SOTA for fast multimodal transcription
+    STT_MODEL_ID = "gemini-3.8-flash"  # gemini-2.0-flash was retired (404); fast multimodal transcription
 
     # All prebuilt voices as of April 2026
     VOICES: ClassVar[list[str]] = [
@@ -175,7 +175,8 @@ class GeminiProvider:
         self.default_model = self._resolve_model(default_model or os.getenv("GEMINI_TTS_MODEL") or self.MODEL_ID)
         from google import genai
 
-        self._client = genai.Client(api_key=self.api_key)
+        # TTS speech_config and the Live API exist on v1beta only; google-genai >= 3 defaults to v1.
+        self._client = genai.Client(api_key=self.api_key, http_options={"api_version": "v1beta"})
 
     @classmethod
     def _resolve_model(cls, model: str) -> str:

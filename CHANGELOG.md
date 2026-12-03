@@ -11,6 +11,19 @@ All notable changes to this project will be documented in this file.
 - **thinking_level handling** - `thinking_config` is now only sent when `thinking=` is given
   (4 Live is fast by default); never sent to `gemini-3.8-live`, which rejects it; legacy
   `gemini-3.8-live-extended-thinking` still defaults to `MEDIUM`.
+- **google-genai** pinned `>=2.20.0,<4` (lock: 3.7.0) for `TranslationConfig`. Every Gemini
+  client now sets `api_version="v1beta"`: google-genai 3.x defaults to `v1`, where Live connect
+  returns HTTP 404 and TTS rejects `speechConfig` (400).
+
+### Added
+- **Live translation** - WebSocket `provider=gemini_translate` (`target=` BCP-47 code, default
+  `en`; `echo=true` repeats speech already in the target language; `model=` override, env
+  `SPEECH_MCP_GEMINI_TRANSLATE_MODEL`, default `gemini-4-live-translate`). Audio in only;
+  source language auto-detected; transcripts as `role: source|translation`.
+  Verified live: English to Japanese and English to German.
+
+### Fixed
+- Gemini STT used `gemini-2.0-flash` (retired, 404); now `gemini-3.8-flash`.
 
 ## [Unreleased] - 2026-10-13 (assfix)
 

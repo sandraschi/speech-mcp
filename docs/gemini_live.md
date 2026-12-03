@@ -13,6 +13,21 @@ Also available:
 - **`gemini-3.8-live`** (GA fallback; rejects `thinking_config`, so `thinking=` is ignored for it) — successor model, 97-language auto-switch mid-conversation, better agentic tool-call reliability (τ-Voice 68.6%)
 - **`gemini-3.8-live-extended-thinking`** (legacy, superseded by `gemini-4-live` + `thinking=`; defaults to `MEDIUM` if no level given) — reasons and speaks simultaneously; **requires an explicit `thinking_level`** (`LOW`/`MEDIUM`/`HIGH`) or the session is rejected with `Thinking level must be specified for this model`
 
+### Live translation (`provider=gemini_translate`)
+
+Speech-to-speech interpreter on `gemini-4-live-translate`: stream mic PCM in, get translated
+speech out while the speaker is still talking (first translated audio about 2 s in).
+
+`ws://.../ws?provider=gemini_translate&target=ja&echo=false`
+
+- `target`: BCP-47 output language (`ja`, `de`, `en`, ...), default `en`
+- `echo`: `true` repeats speech that is already in the target language; default stays silent
+- `model`: override; default from `SPEECH_MCP_GEMINI_TRANSLATE_MODEL` or `gemini-4-live-translate`
+- Browser sends binary 16 kHz PCM (about 100 ms chunks) and `{ "type": "end_turn" }` to flush.
+- Browser receives `session_ready`, WAV chunks, `transcript` with `role` `source` or
+  `translation`, `turn_complete`, `error`.
+- No tools, no system prompt, no text injection: it is an interpreter, not an agent.
+
 Select via WebSocket query params `model=` and `thinking=`, or set `SPEECH_MCP_GEMINI_LIVE_MODEL` in `.env` to change the default without touching URLs. See [Configuration](#configuration) below.
 
 Key capabilities:

@@ -19,7 +19,7 @@ async def run_demo():
     from google.genai import types
 
     print("Initializing Gemini 4 Live Session...")
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
 
     # Minimal config for a quick turn
     model = "gemini-4-live"
