@@ -3,6 +3,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] - 2026-12-03
+
+### Changed
+- **Gemini Live default model** -> `gemini-4-live` (was `gemini-3.1-flash-live-preview`) in
+  `streaming.py`, `demo_gemini_live.py`, VoiceChat UI label and docs.
+- **thinking_level handling** - `thinking_config` is now only sent when `thinking=` is given
+  (4 Live is fast by default); never sent to `gemini-3.8-live`, which rejects it; legacy
+  `gemini-3.8-live-extended-thinking` still defaults to `MEDIUM`.
+
 ## [Unreleased] - 2026-10-13 (assfix)
 
 ### Fixed (fleet audit 2026-10-13, cold-context)

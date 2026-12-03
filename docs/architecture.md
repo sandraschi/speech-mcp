@@ -87,7 +87,7 @@ _handle_gemini_live()
           transcripts, interrupted, turn_complete → send_text JSON
     │
     ▼
-client.aio.live.connect(model="gemini-3.1-flash-live-preview")
+client.aio.live.connect(model="gemini-4-live")
     └── google-genai SDK, GOOGLE_API_KEY
 ```
 

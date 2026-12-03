@@ -82,9 +82,7 @@ async def handle_websocket_stream(
                 return
             voice_id = websocket.query_params.get("voice", "Kore")
             system = websocket.query_params.get("system", "")
-            model = websocket.query_params.get("model") or os.getenv(
-                "SPEECH_MCP_GEMINI_LIVE_MODEL", "gemini-3.1-flash-live-preview"
-            )
+            model = websocket.query_params.get("model") or os.getenv("SPEECH_MCP_GEMINI_LIVE_MODEL", "gemini-4-live")
             thinking = websocket.query_params.get("thinking")
             await _handle_gemini_live(websocket, api_key, voice_id, system, model, thinking)
         elif provider == "stt":
@@ -407,7 +405,7 @@ async def _handle_gemini_live(
     api_key: str,
     voice_id: str = "Kore",
     system_instruction: str = "",
-    model: str = "gemini-3.1-flash-live-preview",
+    model: str = "gemini-4-live",
     thinking_level: str | None = None,
 ):
     """
@@ -434,10 +432,15 @@ async def _handle_gemini_live(
 
     client = genai.Client(api_key=api_key)
 
-    # gemini-3.8-live-extended-thinking rejects sessions with no thinking_level set;
-    # other live models default fine to MINIMAL.
-    default_level = "MEDIUM" if "extended-thinking" in model else "MINIMAL"
-    level_name = (thinking_level or default_level).upper()
+    # gemini-4-live runs fast (MINIMAL) by default; deeper reasoning is opt-in on the
+    # same endpoint via thinking_level. gemini-3.8-live rejects thinking_config, so only
+    # send it when a level was requested and the model accepts it.
+    # gemini-3.8-live-extended-thinking (legacy) rejects sessions without a level.
+    if not thinking_level and "extended-thinking" in model:
+        thinking_level = "MEDIUM"
+    thinking_config = None
+    if thinking_level and model != "gemini-3.8-live":
+        thinking_config = types.ThinkingConfig(thinking_level=types.ThinkingLevel(thinking_level.upper()))
     config = types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
         speech_config=types.SpeechConfig(
@@ -446,7 +449,7 @@ async def _handle_gemini_live(
         output_audio_transcription=types.AudioTranscriptionConfig(),
         input_audio_transcription=types.AudioTranscriptionConfig(),
         system_instruction=system_instruction or None,
-        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel(level_name)),
+        thinking_config=thinking_config,
     )
 
     try:

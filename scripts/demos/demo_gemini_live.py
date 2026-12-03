@@ -18,11 +18,11 @@ async def run_demo():
     from google import genai
     from google.genai import types
 
-    print("Initializing Gemini 3.1 Live Session...")
+    print("Initializing Gemini 4 Live Session...")
     client = genai.Client(api_key=api_key)
 
     # Minimal config for a quick turn
-    model = "gemini-3.1-flash-live-preview"
+    model = "gemini-4-live"
     config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction="You are a helpful assistant. Keep your response very brief (under 10 words).",

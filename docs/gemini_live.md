@@ -4,11 +4,14 @@
 
 Gemini Live is Google's full-duplex, low-latency voice conversation API. Unlike the batch TTS pipeline (`gemini-3.1-flash-tts-preview`), it maintains a persistent WebSocket session where audio streams in both directions simultaneously. The model listens, understands, and speaks without the traditional STT → LLM → TTS latency stack.
 
-Current default model: **`gemini-3.1-flash-live-preview`**
+Current default model: **`gemini-4-live`**
 
-Also available (verified working against this project's API key, September 2026):
-- **`gemini-3.8-live`** — successor model, 97-language auto-switch mid-conversation, better agentic tool-call reliability (τ-Voice 68.6%)
-- **`gemini-3.8-live-extended-thinking`** — reasons and speaks simultaneously; **requires an explicit `thinking_level`** (`LOW`/`MEDIUM`/`HIGH`) or the session is rejected with `Thinking level must be specified for this model`
+`gemini-4-live` (preview, Dec 2026) is fast by default (~0.39 s to first audio, >3x faster than 3.8 Live) and adds deeper reasoning on the same endpoint when `thinking=` (`LOW`/`MEDIUM`/`HIGH`) is passed. No thinking param means no `thinking_config` is sent (fast mode).
+
+Also available:
+- **`gemini-4-live-translate`** - stable speech-to-speech translation, 70+ languages, audio input only (no tools/search); not a conversational agent
+- **`gemini-3.8-live`** (GA fallback; rejects `thinking_config`, so `thinking=` is ignored for it) — successor model, 97-language auto-switch mid-conversation, better agentic tool-call reliability (τ-Voice 68.6%)
+- **`gemini-3.8-live-extended-thinking`** (legacy, superseded by `gemini-4-live` + `thinking=`; defaults to `MEDIUM` if no level given) — reasons and speaks simultaneously; **requires an explicit `thinking_level`** (`LOW`/`MEDIUM`/`HIGH`) or the session is rejected with `Thinking level must be specified for this model`
 
 Select via WebSocket query params `model=` and `thinking=`, or set `SPEECH_MCP_GEMINI_LIVE_MODEL` in `.env` to change the default without touching URLs. See [Configuration](#configuration) below.
 
@@ -48,7 +51,7 @@ Browser (VoiceChat page)
           turn_complete → send_text JSON
     │
     ▼
-client.aio.live.connect(model="gemini-3.1-flash-live-preview", config=LiveConnectConfig)
+client.aio.live.connect(model="gemini-4-live", config=LiveConnectConfig)
     │  (google-genai SDK, GOOGLE_API_KEY)
     ▼
 Gemini Live API (Google)
@@ -143,13 +146,13 @@ SPEECH_MCP_GEMINI_LIVE_MODEL=gemini-3.8-live
 Gemini Live uses the same prebuilt voice catalogue as the TTS model.
 Voices available in VoiceChat UI: Aoede, Charon, Fenrir, Kore, Orion, Puck, Leda, Orus, Zephyr.
 
-The native audio model (`gemini-3.1-flash-live-preview`) uses a different synthesis engine than the batch TTS model (`gemini-3.1-flash-tts-preview`). Voice quality is very good but not identical — the live model optimises for latency over maximum expressiveness.
+The native audio model (`gemini-4-live`) uses a different synthesis engine than the batch TTS model (`gemini-3.1-flash-tts-preview`). Voice quality is very good but not identical — the live model optimises for latency over maximum expressiveness.
 
 ---
 
 ## Comparison: Live API vs Batch TTS
 
-| | Gemini Live (`gemini-3.1-flash-live-preview`) | Batch TTS (`gemini-3.1-flash-tts-preview`) |
+| | Gemini Live (`gemini-4-live`) | Batch TTS (`gemini-3.1-flash-tts-preview`) |
 |---|---|---|
 | Latency | Sub-second (streaming) | 1–3s round-trip |
 | Quality | Very good | Highest |

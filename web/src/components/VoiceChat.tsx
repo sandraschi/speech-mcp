@@ -584,7 +584,7 @@ const VoiceChat: React.FC = () => {
             {/* Session info */}
             <div className="space-y-2 pt-2 border-t border-white/5">
               {[
-                { label: "Model", value: "gemini-3.1-flash-live" },
+                { label: "Model", value: "gemini-4-live" },
                 { label: "Voice", value: voice },
                 { label: "In", value: "16kHz PCM" },
                 { label: "Out", value: "24kHz WAV" },

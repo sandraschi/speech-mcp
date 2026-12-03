@@ -68,7 +68,7 @@ None are required — the server starts and defaults to Windows TTS with no keys
 
 Uses the same `GOOGLE_API_KEY` as batch TTS. No additional key needed.
 
-Model: `gemini-3.1-flash-live-preview`
+Model: `gemini-4-live`
 
 Audio format: input 16kHz int16 PCM, output 24kHz int16 PCM (wrapped in WAV per chunk by the backend proxy).
 
