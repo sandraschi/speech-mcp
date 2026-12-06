@@ -18,6 +18,7 @@ def register_stt_tools(
     gemma_client: Any | None = None,
     muse_provider: Any | None = None,
     mistral_provider: Any | None = None,
+    mai_provider: Any | None = None,
 ):
     """Register speech-to-text tools (FunASR native, cloud fallbacks)."""
 
@@ -28,14 +29,24 @@ def register_stt_tools(
             str,
             Field(
                 description=(
-                    "STT backend: funasr (local, recommended), mistral (Voxtral 3, diarization + "
-                    "context biasing), gemini, gemma, muse."
+                    "STT backend: funasr (local, recommended), mai (MAI-Transcribe 2.5, cloud, "
+                    "diarization + keyword biasing), mistral (Voxtral 3, diarization + context "
+                    "biasing), gemini, gemma, muse."
                 )
             ),
         ] = "funasr",
         language: Annotated[
             str, Field(description="Target language code (en, zh, ja, de, …) or 'auto' for detection.")
         ] = "auto",
+        bias_terms: Annotated[
+            list[str] | None,
+            Field(
+                description=(
+                    "Optional vocabulary hints (names, jargon) for mai and mistral. "
+                    "Omit to use the configured fleet vocabulary."
+                )
+            ),
+        ] = None,
         ctx: Context | None = None,
     ) -> dict:
         """
@@ -58,6 +69,7 @@ def register_stt_tools(
         await transcribe_audio_file("/tmp/podcast.mp3", language="ja")
         await transcribe_audio_file("C:/audio/note.wav", provider="gemini")
         await transcribe_audio_file("D:/calls/standup.wav", provider="muse")
+        await transcribe_audio_file("D:/calls/standup.wav", provider="mai", bias_terms=["Benny", "Goliath"])
         """
         logger.info("STT [%s]: %s", provider, file_path)
 
@@ -92,7 +104,19 @@ def register_stt_tools(
                         "MISTRAL_SELF_HOST_URL at a local vLLM serving Voxtral-Mini-4B-Realtime."
                     ),
                 }
-            return await mistral_provider.transcribe_file(file_path, language=language)
+            return await mistral_provider.transcribe_file(file_path, language=language, context_bias=bias_terms)
+
+        if provider == "mai":
+            if not mai_provider:
+                return {
+                    "success": False,
+                    "error": "MAI-Transcribe not configured.",
+                    "recovery": (
+                        "Set MAI_ENABLED=true plus OPENROUTER_API_KEY (or MAI_API_KEY). "
+                        "For Azure Speech: MAI_BACKEND=azure, MAI_AZURE_ENDPOINT, MAI_AZURE_KEY."
+                    ),
+                }
+            return await mai_provider.transcribe_file(file_path, language=language, keyterms=bias_terms)
 
         if provider == "gemini":
             gemini = gemini_client
@@ -120,13 +144,15 @@ def register_stt_tools(
 
         return {
             "success": False,
-            "error": f"Unknown provider '{provider}'. Use funasr, gemini, gemma, or muse.",
+            "error": f"Unknown provider '{provider}'. Use funasr, mai, mistral, gemini, gemma, or muse.",
         }
 
     @mcp.tool(annotations=_README_ONLY)
     async def transcribe_stream_chunk(
         audio_base64: Annotated[str, Field(description="Base64-encoded audio chunk (WAV or MP3).")],
-        provider: Annotated[str, Field(description="STT backend: funasr (default), gemini, gemma, muse.")] = "funasr",
+        provider: Annotated[
+            str, Field(description="STT backend: funasr (default), mai, gemini, gemma, muse.")
+        ] = "funasr",
         language: Annotated[str, Field(description="Language code or 'auto'.")] = "auto",
         sample_rate: Annotated[int, Field(description="Input sample rate in Hz (informational).")] = 16000,
         mime_type: Annotated[str, Field(description="MIME type of the chunk, e.g. audio/wav.")] = "audio/wav",
@@ -169,6 +195,20 @@ def register_stt_tools(
                     "recovery": "Set FUNASR_ENABLED=true or FUNASR_OPENAI_URL in .env",
                 }
             return await funasr_provider.transcribe_chunk(
+                audio_base64,
+                sample_rate=sample_rate,
+                language=language,
+                mime_type=mime_type,
+            )
+
+        if provider == "mai":
+            if not mai_provider:
+                return {
+                    "success": False,
+                    "error": "MAI-Transcribe not configured.",
+                    "recovery": "Set MAI_ENABLED=true plus OPENROUTER_API_KEY (or MAI_API_KEY) in .env.",
+                }
+            return await mai_provider.transcribe_chunk(
                 audio_base64,
                 sample_rate=sample_rate,
                 language=language,

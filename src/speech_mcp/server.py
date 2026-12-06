@@ -36,6 +36,7 @@ from pydantic import BaseModel, Field
 from speech_mcp.providers.funasr import FunASRConfig, FunASRProvider
 from speech_mcp.providers.gemini import GeminiProvider
 from speech_mcp.providers.gemma import gemma_provider
+from speech_mcp.providers.mai import MAIConfig, MAIProvider
 from speech_mcp.providers.mistral import MistralConfig, MistralProvider
 from speech_mcp.providers.muse import MuseConfig, MuseVoiceProvider
 from speech_mcp.providers.voicestudio import VoiceStudioConfig, VoiceStudioProvider
@@ -124,6 +125,17 @@ MISTRAL_REALTIME_MODEL = os.getenv("MISTRAL_REALTIME_MODEL", "voxtral-mini-trans
 MISTRAL_TTS_MODEL = os.getenv("MISTRAL_TTS_MODEL", "voxtral-mini-tts-3")
 MISTRAL_TTS_BASE_URL = os.getenv("MISTRAL_TTS_BASE_URL", "").strip() or ""
 MISTRAL_CONTEXT_BIAS = tuple(t.strip() for t in os.getenv("MISTRAL_CONTEXT_BIAS", "").split(",") if t.strip())
+
+# --- Microsoft AI MAI-Transcribe (cloud batch STT via OpenRouter or Azure Speech) ---
+MAI_ENABLED = os.getenv("MAI_ENABLED", "").lower() in ("1", "true", "yes")
+MAI_BACKEND = os.getenv("MAI_BACKEND", "openrouter").strip().lower() or "openrouter"
+MAI_API_KEY = (os.getenv("MAI_API_KEY", "") or os.getenv("OPENROUTER_API_KEY", "")).strip()
+MAI_MODEL = os.getenv("MAI_MODEL", "microsoft/mai-transcribe-2.5").strip()
+MAI_AZURE_ENDPOINT = os.getenv("MAI_AZURE_ENDPOINT", "").strip()
+MAI_AZURE_KEY = os.getenv("MAI_AZURE_KEY", "").strip()
+MAI_AZURE_MODEL = os.getenv("MAI_AZURE_MODEL", "MAI-Transcribe-2").strip()
+MAI_DIARIZE = os.getenv("MAI_DIARIZE", "true").lower() in ("1", "true", "yes")
+MAI_KEYTERMS = tuple(t.strip() for t in os.getenv("MAI_KEYTERMS", "").split(",") if t.strip())
 
 # --- sherpa-onnx streaming STT (ja/en/de, CPU, barge-in) ---
 SHERPA_ASR_ENABLED = os.getenv("SHERPA_ASR_ENABLED", "").lower() in ("1", "true", "yes")
@@ -462,6 +474,26 @@ if MISTRAL_ENABLED:
         logger.warning(f"Mistral Voxtral initialization skipped: {e}")
         mistral_provider = None
 
+mai_provider: MAIProvider | None = None
+if MAI_ENABLED:
+    try:
+        _mai_kwargs: dict[str, object] = {
+            "backend": MAI_BACKEND,
+            "api_key": MAI_API_KEY,
+            "model": MAI_MODEL,
+            "azure_endpoint": MAI_AZURE_ENDPOINT,
+            "azure_key": MAI_AZURE_KEY,
+            "azure_model": MAI_AZURE_MODEL,
+            "diarize": MAI_DIARIZE,
+        }
+        if MAI_KEYTERMS:
+            _mai_kwargs["keyterms"] = MAI_KEYTERMS
+        mai_provider = MAIProvider(MAIConfig(**_mai_kwargs))
+        logger.info("MAI-Transcribe enabled (%s, %s)", MAI_BACKEND, mai_provider.model_id)
+    except Exception as e:
+        logger.warning(f"MAI-Transcribe initialization skipped: {e}")
+        mai_provider = None
+
 voicestudio_provider: VoiceStudioProvider | None = None
 if VOICESTUDIO_ENABLED:
     try:
@@ -519,6 +551,7 @@ register_stt_tools(
     gemma_client,
     muse_provider=muse_provider,
     mistral_provider=mistral_provider,
+    mai_provider=mai_provider,
 )
 register_agentic_tools(mcp, hume_client)
 register_utility_tools(mcp)
@@ -538,6 +571,7 @@ _providers = {
     "sherpa_streaming": bool(sherpa_asr),
     "muse": bool(muse_provider),
     "mistral": bool(mistral_provider),
+    "mai": bool(mai_provider),
     "voicestudio": bool(voicestudio_provider),
     "qwen": True,
     "kokoro": True,
@@ -783,6 +817,7 @@ async def health_check():
             "sherpa_streaming": bool(sherpa_asr),
             "muse": bool(muse_provider),
             "mistral": bool(mistral_provider),
+            "mai": bool(mai_provider),
             "voicestudio": bool(voicestudio_provider),
             "qwen": True,
             "kokoro": True,

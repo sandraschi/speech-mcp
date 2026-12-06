@@ -16,6 +16,13 @@ All notable changes to this project will be documented in this file.
   returns HTTP 404 and TTS rejects `speechConfig` (400).
 
 ### Added
+- **MAI-Transcribe 2.5 STT provider** (`provider="mai"`) - Microsoft AI batch STT via OpenRouter
+  (default, `microsoft/mai-transcribe-2.5`) or Azure Speech (`MAI_BACKEND=azure`). Keyword
+  biasing (fleet vocabulary by default), diarization, graceful retry that reports dropped
+  options on 400. Opt-in with `MAI_ENABLED=true`; see `docs/providers/mai.md`.
+- **`bias_terms`** parameter on `transcribe_audio_file` (used by `mai` and `mistral`).
+- **`scripts/compare_stt.py`** - same clips through funasr/mai/mistral with WER (CER for ja/zh)
+  and latency; writes `reports/stt-compare-*.md`.
 - **Live translation** - WebSocket `provider=gemini_translate` (`target=` BCP-47 code, default
   `en`; `echo=true` repeats speech already in the target language; `model=` override, env
   `SPEECH_MCP_GEMINI_TRANSLATE_MODEL`, default `gemini-4-live-translate`). Audio in only;
