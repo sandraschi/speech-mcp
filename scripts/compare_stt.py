@@ -84,7 +84,12 @@ def error_rate(ref: str, hyp: str, lang: str) -> tuple[str, float]:
 
 
 def load_refs(paths: list[Path]) -> dict[str, str]:
-    """Merge LibriSpeech-style 'name TEXT' and TSV 'name<TAB>text' files, keyed by filename."""
+    """Merge LibriSpeech-style 'name TEXT' and TSV 'name<TAB>text' files.
+
+    Keys are absolute paths of the clip next to the reference file, so en/0.wav
+    and de/0.wav never share a reference; ``ref_for`` falls back to the bare
+    filename only for --clips that live elsewhere.
+    """
     refs: dict[str, str] = {}
     for p in paths:
         if not p.is_file():
@@ -95,8 +100,16 @@ def load_refs(paths: list[Path]) -> dict[str, str]:
                 continue
             name, _, text = line.partition("\t") if "\t" in line else line.partition(" ")
             if text:
-                refs[name.strip()] = text.strip()
+                refs[str((p.parent / name.strip()).resolve())] = text.strip()
+                refs.setdefault(name.strip(), text.strip())
     return refs
+
+
+def ref_for(refs: dict[str, str], clip: Path, allow_bare_name: bool) -> str | None:
+    hit = refs.get(str(clip.resolve()))
+    if hit is None and allow_bare_name:
+        hit = refs.get(clip.name)
+    return hit
 
 
 def build_providers(names: list[str]) -> dict[str, object]:
@@ -175,7 +188,7 @@ async def main() -> int:
     rows: list[str] = []
     totals: dict[str, list[float]] = {n: [] for n in providers}
     for clip, lang in clips:
-        ref = refs.get(clip.name)
+        ref = ref_for(refs, clip, allow_bare_name=bool(args.clips))
         for name, provider in providers.items():
             res = await run_one(name, provider, clip, lang)
             if not res.get("success"):
