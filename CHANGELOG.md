@@ -128,7 +128,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - Tauri CORS: 	auri://localhost, http://tauri.localhost, https://tauri.localhost in CORS origins
-- Tauri CORS: _TAURI env var toggle with llow_origin_regex for secure WebView access
+- Tauri CORS: _TAURI env var toggle with allow_origin_regex for secure WebView access
 - build.ps1: auto-copy NSIS installer to dist/ on build
 - CUA-NSIS: config-driven smoke test (`scripts/cua-smoke.py`, `scripts/cua-nsis-config.json`)
 - CUA-NSIS: `just build-native` + `just cua-nsis-test` recipes
