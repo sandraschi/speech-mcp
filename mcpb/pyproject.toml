@@ -1,0 +1,39 @@
+# Runtime environment of the .mcpb bundle: Claude Desktop launches
+# `uv run --directory <bundle> python -m speech_mcp.server`, and uv installs
+# these on first start. The code itself comes from <bundle>/src (PYTHONPATH),
+# so this project is not built or installed (BUG-110).
+# Keep in step with [project].dependencies in the repo-root pyproject.toml.
+[project]
+name = "speech-mcp-bundle"
+version = "0.6.5"
+# Capped below 3.14: no hume release supports Python 3.14, so uv cannot
+# resolve the environment there.
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastmcp>=3.4.4,<4",
+    # Every hume release on PyPI is yanked; only an exact pin (the version in
+    # the repo's uv.lock) still installs. Root pyproject says hume>=0.7.0.
+    "hume==0.13.8",
+    "elevenlabs>=0.2.0",
+    "pyaudio>=0.2.14",
+    "websockets",
+    "python-dotenv",
+    "pydantic>=2.0.0",
+    "fastapi",
+    "uvicorn[standard]",
+    "pyttsx3",
+    "anyio",
+    "lancedb>=0.5.0",
+    "fastembed>=0.2.0",
+    "pyarrow>=15.0.0",
+    "prometheus-client>=0.19.0",
+    "python-osc",
+    "prefab-ui>=0.14.0",
+    "google-genai>=2.20.0,<4",
+    "openwakeword>=0.4.0",
+    "onnxruntime[sherpa]>=1.24.0",
+    "sherpa-onnx[sherpa]==1.12.40",
+]
+
+[tool.uv]
+package = false
